@@ -13,6 +13,6 @@ mkdir -p /tmp/news-out
 MAKEFUN_OUTPUT_DIR=/tmp/news-out python3 main.py
 ```
 
-Fonts in `fonts/` are Source Serif 4 and Source Sans 3, under the SIL Open Font License. See `fonts/OFL-SourceSerif4.txt` and `fonts/OFL-SourceSans3.txt`.
+Font credits are in `fonts/README.md`.
 
 https://make.fun/bounty/news-image-20261203
