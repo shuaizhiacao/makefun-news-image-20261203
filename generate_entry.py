@@ -310,7 +310,7 @@ def module(
 def draw_page() -> Image.Image:
     leads = (
         dict(
-            region="Europe",
+            place="Kyiv",
             kicker="KYIV · EUROPE",
             headline="Mall strike kills at least five",
             facts=[
@@ -323,7 +323,7 @@ def draw_page() -> Image.Image:
             scene=scene_mall,
         ),
         dict(
-            region="Global",
+            place="WMO",
             kicker="WMO · GLOBAL",
             headline="WMO: strongest El Ni\u00f1o since 1950",
             facts=[
@@ -336,7 +336,7 @@ def draw_page() -> Image.Image:
             scene=scene_climate,
         ),
         dict(
-            region="Asia",
+            place="India",
             kicker="INDIA · ASIA",
             headline="Rajya Sabha passes seat bills",
             facts=[
@@ -351,80 +351,80 @@ def draw_page() -> Image.Image:
     )
     modules = (
         dict(
-            region="Europe",
             place="FRANCE\u2013DENMARK",
+            label="Fr\u2013Dk",
             headline="Nuclear deterrence pact agreed",
             body="Macron and Frederiksen agreed a nuclear-deterrence framework complementary to NATO. It respects French independence and Denmark\u2019s existing nuclear-weapons policy.",
             source="\u00c9lys\u00e9e",
             status="OFFICIAL",
         ),
         dict(
-            region="Europe",
             place="KOSOVO",
+            label="Kosovo",
             headline="Two UNMIK staff declared barred",
             body="Kosovo declared two UNMIK staff personae non gratae. The UN said that doctrine does not apply to its personnel. UNMIK learned of the notices through social media.",
             source="UN",
             status="OFFICIAL",
         ),
         dict(
-            region="Middle East",
             place="GAZA",
+            label="Gaza",
             headline="Storms damage 2,800 shelters",
             body="Storms have flooded or damaged more than 2,800 shelters. A five-year-old reportedly drowned in Al-Qarara, north of Khan Younis. The Secretary-General urged Israel to clear obstacles to relief.",
             source="UN",
             status="OFFICIAL",
         ),
         dict(
-            region="Africa",
             place="NYALA",
+            label="Nyala",
             headline="Suspected strike hits aid house",
             body="A suspected drone strike hit a guesthouse in Nyala, South Darfur, in the early hours. Staff, including the Deputy Humanitarian Coordinator, were reported unharmed. The building was badly damaged.",
             source="UN",
             status="OFFICIAL",
         ),
         dict(
-            region="Asia",
             place="NEPAL",
+            label="Nepal",
             headline="3 Dec: 3,915 declared dead",
             body="Nepal on Thursday declared dead 3,915 people missing after the August glacial flood. Uprety: 5,366 killed, including 623 foreigners from 19 countries. Not a new flood.",
             source="The Hindu / AFP",
             status="OFFICIAL",
         ),
         dict(
-            region="Middle East",
             place="HORMUZ",
+            label="Hormuz",
             headline="IRGC said tanker struck a mine",
             body="The IRGC said an unnamed oil tanker struck a naval mine in the eastern Strait of Hormuz and caught fire. Iran International published that claim at 08:43 UTC. Not a confirmed blast.",
             source="Iran International",
             status="CLAIM",
         ),
         dict(
-            region="Middle East",
             place="RIYADH",
+            label="Riyadh",
             headline="Debris injures four after intercept",
             body="Civil Defense said that at 1:59 a.m. Thursday, debris fell on an office tower after an intercept. Two Saudi citizens and two Egyptian residents were injured.",
             source="SPA",
             status="OFFICIAL",
         ),
         dict(
-            region="Middle East",
             place="ISRAEL",
+            label="Israel",
             headline="Six MKs quit Bennett\u2019s coalition",
             body="All six MKs from Bennett\u2019s B\u2019Yachad faction said they were splitting and would talk independently with Eisenkot\u2019s Yashar. He has until Sunday to form a government or seek 14 more days. None formed.",
             source="JPost",
             status="REPORTED",
         ),
         dict(
-            region="Global",
             place="UN NEW YORK",
+            label="UN NY",
             headline="Assembly adopts 70 texts",
             body="The General Assembly adopted 70 First Committee texts. Military AI 171 to 4, with 5 abstentions. Lethal autonomous weapons 168 to 5, with 9. Outer space 176 to 2, with 2.",
             source="UN",
             status="OFFICIAL",
         ),
         dict(
-            region="Americas",
             place="BRAZIL",
+            label="Brazil",
             headline="Security amendment promulgated",
             body="Thursday\u2019s act was promulgation of the public-security constitutional amendment. Vice-President Alckmin spoke of joining federal, state and city forces against organised crime.",
             source="Planalto",
@@ -433,33 +433,46 @@ def draw_page() -> Image.Image:
     )
     tails = (
         dict(
-            region="Global",
+            place="UN NY",
             line="UN: Security Council maritime debate in New York. IMO year totals for the Middle East: 150 vessel attacks, 26 seafarers killed, at least 50 seriously injured. Not a 3 Dec toll.",
         ),
         dict(
-            region="Asia",
+            place="India",
             line="The Hindu: the Supreme Court refused to bar seven Rajya Sabha MPs who left AAP from voting on the delimitation bills.",
         ),
         dict(
-            region="Asia",
+            place="India",
             line="The Hindu: the Supreme Court dismissed a plea to suspend the certificate of Ramayana: Rise of a Legend.",
         ),
         dict(
-            region="Asia",
+            place="India",
             line="The Hindu: RJD chief Lalu Prasad sought details from the Lok Sabha Speaker after reported cross-voting by party MPs.",
         ),
     )
-    regions = {item["region"] for item in (*leads, *modules, *tails)}
+    # One key per distinct place already on the page. India tails stay under
+    # India. The Security Council line stays under UN NY. Continents are not counted.
+    expected_places = (
+        "Kyiv",
+        "WMO",
+        "India",
+        "Fr\u2013Dk",
+        "Kosovo",
+        "Gaza",
+        "Nyala",
+        "Nepal",
+        "Hormuz",
+        "Riyadh",
+        "Israel",
+        "UN NY",
+        "Brazil",
+    )
+    place_labels = [item["place"] for item in leads] + [item["label"] for item in modules]
+    for item in tails:
+        if item["place"] not in place_labels:
+            place_labels.append(item["place"])
     story_count = len(leads) + len(modules) + len(tails)
-    if story_count != 17 or regions != {
-        "Europe",
-        "Asia",
-        "Middle East",
-        "Africa",
-        "Americas",
-        "Global",
-    }:
-        raise SystemExit(f"count mismatch stories={story_count} regions={sorted(regions)}")
+    if story_count != 17 or tuple(place_labels) != expected_places or len(set(place_labels)) != 13:
+        raise SystemExit(f"count mismatch stories={story_count} places={place_labels}")
 
     image = Image.new("RGB", (W, H), IVORY)
     draw = ImageDraw.Draw(image)
@@ -467,12 +480,17 @@ def draw_page() -> Image.Image:
     # Masthead. The date is the largest type on the page.
     draw.rectangle((0, 0, W, 88), fill=OX)
     line(draw, (16, 6), "DAILY RECORD", sans(14, 700), IVORY)
-    line(draw, (1008, 7), f"{story_count} STORIES  ·  {len(regions)} REGIONS", sans(12, 700), IVORY, anchor="rt")
+    line(draw, (1008, 7), f"{story_count} STORIES  ·  {len(place_labels)} REGIONS", sans(12, 700), IVORY, anchor="rt")
     date = "Thursday 3 December 2026"
     date_face = serif(44, 700)
     line(draw, (16, 22), date, date_face, PAPER)
-    region_line = "Europe  ·  Asia  ·  Middle East  ·  Africa  ·  Americas  ·  Global"
-    line(draw, (1008, 46), region_line, sans(12, 650), CREAM, anchor="rt")
+    place_face = sans(12, 650)
+    place_rows = (
+        "  ·  ".join(place_labels[:7]),
+        "  ·  ".join(place_labels[7:]),
+    )
+    for row_index, place_row in enumerate(place_rows):
+        line(draw, (1008, 42 + row_index * 14), place_row, place_face, CREAM, anchor="rt")
     tickers = (
         "KYIV  Mall strike kills five",
         "WMO  Strongest El Ni\u00f1o since 1950",
@@ -541,7 +559,7 @@ def draw_page() -> Image.Image:
     for index, spec in enumerate(leads):
         x0 = index * (col_w + gap)
         width = col_w if index < 2 else W - x0
-        payload = {key: spec[key] for key in spec if key != "region"}
+        payload = {key: spec[key] for key in spec if key != "place"}
         lead_column(
             draw,
             (x0, lead_top, x0 + width, lead_bot),
@@ -565,7 +583,7 @@ def draw_page() -> Image.Image:
         x0 = col * (mod_w + mod_gap)
         y0 = grid_top + row * (mod_h + mod_gap)
         width = mod_w if col == 0 else W - x0
-        payload = {key: spec[key] for key in spec if key != "region"}
+        payload = {key: spec[key] for key in spec if key != "label"}
         module(draw, (x0, y0, x0 + width, y0 + mod_h), bar=MODULE_BARS[index], **payload)
     draw.rectangle((0, grid_bot, W, grid_bot + 2), fill=INK)
 
