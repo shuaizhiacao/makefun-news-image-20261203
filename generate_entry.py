@@ -2,7 +2,7 @@
 """Draw an original Thursday 3 December 2026 newspaper front page.
 
 Build-time only. Pillow is used here and is not imported by main.py.
-Flat geometric scenes, standard-library drawing, no photographs, no network.
+Flat geometric scenes, no photographs, no network, no third-party art.
 """
 
 from __future__ import annotations
@@ -18,15 +18,15 @@ OUT = ROOT / "entry.png"
 
 W = H = 1024
 
-# Eight flat colours. Scenes use at most four of them.
-STONE = (232, 220, 204)
-OX = (122, 32, 30)
-IVORY = (250, 245, 236)
-INK = (28, 24, 22)
-SLATE = (86, 90, 96)
-RULE = (176, 92, 72)
-WASH = (214, 196, 176)
+# Eight colours for the whole page. A scene uses at most four.
+INK = (22, 20, 18)
+OX = (128, 28, 26)
+SLATE = (72, 78, 86)
+STONE = (214, 204, 188)
+IVORY = (248, 244, 236)
 PAPER = (255, 252, 247)
+RULE = (168, 78, 62)
+WASH = (232, 222, 208)
 
 _FONT: dict[tuple, ImageFont.FreeTypeFont] = {}
 
@@ -64,12 +64,27 @@ def paste(
     fill: tuple[int, int, int],
     anchor: str = "lt",
 ) -> None:
-    draw.text(xy, content, font=face, fill=fill, anchor=anchor)
+    # Solid glyphs. Grey antialiasing dissolves into the paper at 300 px.
+    if not content:
+        return
+    mask = Image.new("L", (1, 1), 0)
+    tmp = ImageDraw.Draw(mask)
+    bbox = tmp.textbbox((0, 0), content, font=face, anchor=anchor)
+    left, top, right, bottom = bbox
+    width = max(1, right - left + 2)
+    height = max(1, bottom - top + 2)
+    mask = Image.new("L", (width, height), 0)
+    ImageDraw.Draw(mask).text((2 - left, 2 - top), content, font=face, fill=255, anchor=anchor)
+    solid = mask.point(lambda p: 255 if p >= 140 else 0)
+    x, y = xy
+    origin = (int(x) + left - 2, int(y) + top - 2)
+    ink = Image.new("RGB", solid.size, fill)
+    draw._image.paste(ink, origin, solid)
 
 
 def word_gap(face: ImageFont.FreeTypeFont) -> int:
-    # Source Sans at small sizes has a space of about 3px. Paint a wider gap.
-    return max(4, round(face.size * 0.34))
+    # Solid glyphs need a real gap. Source Sans spaces collapse at small sizes.
+    return max(3, round(face.size * 0.32))
 
 
 def wrap(content: str, face: ImageFont.FreeTypeFont, limit: int) -> list[str]:
@@ -119,409 +134,649 @@ def block(
     return y
 
 
-def pill(
-    draw: ImageDraw.ImageDraw,
-    x: int,
-    y: int,
-    label: str,
-    fill: tuple[int, int, int],
-    ink: tuple[int, int, int],
-    face: ImageFont.FreeTypeFont,
-) -> int:
-    width = text_width(face, label) + 12
-    draw.rounded_rectangle((x, y, x + width, y + 15), radius=2, fill=fill)
-    paste(draw, (x + 6, y + 1), label, face, ink)
-    return width
+def hline(draw: ImageDraw.ImageDraw, x0: int, x1: int, y: int, fill, width: int = 1) -> None:
+    draw.line((x0, y, x1, y), fill=fill, width=width)
 
+
+def vline(draw: ImageDraw.ImageDraw, x: int, y0: int, y1: int, fill, width: int = 1) -> None:
+    draw.line((x, y0, x, y1), fill=fill, width=width)
+
+
+# --- small original geometric scenes (at most four colours each) ---
 
 def scene_mall(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
     x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
     draw.rectangle(box, fill=WASH)
-    draw.rectangle((x0, y1 - 16, x1, y1), fill=STONE)
-    # Two retail blocks and a torn roof bay.
-    draw.rectangle((x0 + 8, y0 + 28, x0 + 52, y1 - 16), fill=IVORY, outline=INK, width=2)
-    draw.rectangle((x0 + 58, y0 + 18, x1 - 8, y1 - 16), fill=IVORY, outline=INK, width=2)
+    draw.rectangle((x0, y1 - max(4, h // 8), x1, y1), fill=STONE)
+    draw.rectangle((x0 + 4, y0 + h // 3, x0 + w // 3, y1 - 4), fill=IVORY, outline=INK, width=1)
+    draw.rectangle((x0 + w // 3 + 4, y0 + h // 4, x1 - 3, y1 - 4), fill=IVORY, outline=INK, width=1)
     draw.polygon(
-        [(x0 + 58, y0 + 18), (x0 + 92, y0 + 6), (x1 - 8, y0 + 6), (x1 - 8, y0 + 18)],
+        [
+            (x0 + w // 3 + 4, y0 + h // 4),
+            (x0 + w // 2, y0 + 2),
+            (x1 - 3, y0 + 2),
+            (x1 - 3, y0 + h // 4),
+        ],
         fill=OX,
     )
-    # Broken opening in the roof plane.
     draw.polygon(
-        [(x0 + 78, y0 + 18), (x0 + 96, y0 + 8), (x0 + 118, y0 + 18), (x0 + 104, y0 + 34)],
+        [
+            (x0 + w // 2, y0 + h // 4),
+            (x0 + w // 2 + 8, y0 + 4),
+            (x0 + w // 2 + 18, y0 + h // 4),
+            (x0 + w // 2 + 10, y0 + h // 2),
+        ],
         fill=STONE,
         outline=INK,
     )
-    for i, gx in enumerate((14, 28, 66, 86, 106, 126)):
-        gy = y0 + 40 + (i % 2) * 22
-        draw.rectangle((x0 + gx, gy, x0 + gx + 12, gy + 14), outline=INK, width=1)
-    draw.rectangle((x0 + 22, y1 - 38, x0 + 38, y1 - 16), fill=OX)
-    draw.line((x0 + 70, y1 - 16, x0 + 108, y1 - 28), fill=INK, width=2)
 
 
 def scene_climate(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
     x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
     draw.rectangle(box, fill=WASH)
-    # Rising temperature bars and a warm band.
-    base = y1 - 14
-    heights = (18, 26, 22, 34, 42, 56, 70)
-    gap = 8
-    bar_w = 10
-    start = x0 + 10
-    for index, height in enumerate(heights):
+    base = y1 - 3
+    heights = (0.22, 0.32, 0.28, 0.42, 0.55, 0.72, 0.88)
+    bar_w = max(3, w // 12)
+    gap = max(2, w // 28)
+    start = x0 + 4
+    for index, frac in enumerate(heights):
         left = start + index * (bar_w + gap)
+        if left + bar_w > x1 - 2:
+            break
+        height = int(h * frac)
         draw.rectangle((left, base - height, left + bar_w, base), fill=OX if index > 4 else INK)
-    draw.arc((x1 - 46, y0 + 8, x1 - 10, y0 + 44), 200, 40, fill=OX, width=3)
-    draw.rectangle((x0 + 8, y0 + 10, x0 + 46, y0 + 22), fill=IVORY, outline=INK)
-    draw.line((x0 + 12, y0 + 16, x0 + 42, y0 + 16), fill=OX, width=2)
+    draw.arc((x1 - w // 3, y0 + 2, x1 - 2, y0 + h // 2), 200, 40, fill=OX, width=2)
 
 
 def scene_chamber(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
     x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
     draw.rectangle(box, fill=WASH)
-    draw.rectangle((x0 + 8, y0 + 10, x1 - 8, y1 - 8), outline=INK, width=2)
-    # Seating arcs as a chamber, not a portrait.
+    draw.rectangle((x0 + 3, y0 + 3, x1 - 3, y1 - 3), outline=INK, width=1)
     mid = (x0 + x1) // 2
-    for radius, span in ((28, 70), (46, 58), (64, 48)):
-        draw.arc(
-            (mid - radius, y1 - 18 - radius, mid + radius, y1 - 18 + radius),
-            200,
-            340,
-            fill=INK,
-            width=2,
-        )
-    draw.rectangle((mid - 10, y0 + 16, mid + 10, y0 + 28), fill=OX)
-    draw.polygon(
-        [(x0 + 16, y1 - 22), (x0 + 28, y0 + 36), (x0 + 40, y1 - 22)],
-        outline=OX,
-    )
+    for frac in (0.22, 0.38, 0.54):
+        radius = int(min(w, h) * frac)
+        draw.arc((mid - radius, y1 - 4 - radius, mid + radius, y1 - 4 + radius), 200, 340, fill=INK, width=1)
+    draw.rectangle((mid - 5, y0 + 6, mid + 5, y0 + 12), fill=OX)
 
 
 def scene_tents(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
     x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
     draw.rectangle(box, fill=WASH)
-    draw.rectangle((x0, y1 - 18, x1, y1), fill=STONE)
-    # Standing water as a flat band, then three tents.
-    draw.rectangle((x0 + 6, y1 - 30, x1 - 6, y1 - 16), fill=SLATE)
-    peaks = (x0 + 28, x0 + 72, x0 + 116)
-    for peak in peaks:
+    water = max(4, h // 5)
+    draw.rectangle((x0, y1 - water, x1, y1), fill=SLATE)
+    span = max(8, w // 4)
+    for i in range(3):
+        px = x0 + span // 2 + i * (w // 3)
         draw.polygon(
-            [(peak, y0 + 22), (peak - 20, y1 - 30), (peak + 20, y1 - 30)],
+            [(px, y0 + 3), (px - span // 2, y1 - water), (px + span // 2, y1 - water)],
             fill=IVORY,
             outline=INK,
         )
-        draw.line((peak, y0 + 22, peak, y1 - 30), fill=OX, width=2)
-    draw.rectangle((x0 + 8, y0 + 8, x0 + 34, y0 + 16), fill=OX)
 
 
 def scene_house(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
     x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
     draw.rectangle(box, fill=WASH)
-    draw.rectangle((x0, y1 - 14, x1, y1), fill=STONE)
-    draw.polygon(
-        [(x0 + 18, y0 + 36), (x0 + 70, y0 + 10), (x1 - 16, y0 + 36)],
-        fill=OX,
-    )
-    draw.rectangle((x0 + 26, y0 + 36, x1 - 24, y1 - 14), fill=IVORY, outline=INK, width=2)
-    # A broken roof tile, not a blast.
-    draw.polygon(
-        [(x0 + 78, y0 + 28), (x0 + 96, y0 + 18), (x0 + 108, y0 + 34), (x0 + 88, y0 + 40)],
-        fill=STONE,
-        outline=INK,
-    )
-    draw.rectangle((x0 + 40, y1 - 36, x0 + 58, y1 - 14), fill=INK)
-    draw.rectangle((x0 + 78, y0 + 48, x0 + 98, y0 + 64), outline=INK, width=2)
-    draw.line((x0 + 30, y1 - 14, x0 + 52, y1 - 22), fill=SLATE, width=2)
+    draw.rectangle((x0, y1 - 4, x1, y1), fill=STONE)
+    roof = y0 + h // 2
+    draw.polygon([(x0 + 4, roof), (x0 + w // 2, y0 + 3), (x1 - 4, roof)], fill=OX)
+    draw.rectangle((x0 + 8, roof, x1 - 8, y1 - 4), fill=IVORY, outline=INK, width=1)
+    draw.rectangle((x0 + w // 2 - 4, y1 - h // 3, x0 + w // 2 + 4, y1 - 4), fill=INK)
 
 
 def scene_register(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
     x0, y0, x1, y1 = box
+    h = y1 - y0
     draw.rectangle(box, fill=WASH)
-    # Date lock sits in the scene so it survives a 300px shrink.
-    draw.rectangle((x0, y0, x1, y0 + 18), fill=OX)
-    paste(draw, (x0 + 6, y0 + 2), "AUGUST → 3 DEC", sans(13, 700), IVORY)
-    draw.rectangle((x0 + 8, y0 + 26, x1 - 8, y1 - 6), fill=IVORY, outline=INK, width=2)
-    draw.rectangle((x0 + 8, y0 + 26, x0 + 20, y1 - 6), fill=OX)
-    for row in range(4):
-        yy = y0 + 38 + row * 10
-        draw.line((x0 + 28, yy, x1 - 16, yy), fill=SLATE, width=1)
-        draw.rectangle((x0 + 28, yy - 5, x0 + 34, yy - 1), fill=INK)
+    band = max(8, h // 5)
+    draw.rectangle((x0, y0, x1, y0 + band), fill=OX)
+    if h >= 28:
+        paste(draw, (x0 + 2, y0 + 1), "3 DEC", sans(8, 700), IVORY)
+    draw.rectangle((x0 + 3, y0 + band + 3, x1 - 3, y1 - 2), fill=IVORY, outline=INK, width=1)
+    for row in range(3):
+        yy = y0 + band + 8 + row * max(5, (h - band) // 5)
+        if yy < y1 - 3:
+            draw.line((x0 + 8, yy, x1 - 6, yy), fill=SLATE, width=1)
+
+
+def scene_ship_quiet(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+    """Outline only. A claim, not a confirmed blast."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    draw.rectangle(box, fill=IVORY)
+    water = y1 - max(4, h // 5)
+    draw.line((x0 + 3, water, x1 - 3, water), fill=SLATE, width=2)
+    draw.polygon(
+        [
+            (x0 + w // 5, water - 2),
+            (x0 + w // 3, y0 + h // 3),
+            (x1 - w // 5, y0 + h // 3),
+            (x1 - w // 6, water - 2),
+        ],
+        outline=INK,
+    )
+    draw.rectangle((x0 + w // 2 - 4, y0 + 3, x0 + w // 2 + 6, y0 + h // 3), outline=INK, width=1)
 
 
 def scene_debris(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
     x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
     draw.rectangle(box, fill=WASH)
-    draw.rectangle((x0 + 18, y0 + 34, x1 - 18, y1 - 10), fill=IVORY, outline=INK, width=2)
-    draw.rectangle((x0 + 28, y0 + 46, x0 + 48, y0 + 62), outline=SLATE)
-    draw.rectangle((x0 + 56, y0 + 46, x0 + 78, y0 + 62), outline=SLATE)
-    # Three falling shards, no explosion.
-    draw.polygon([(x0 + 40, y0 + 8), (x0 + 48, y0 + 8), (x0 + 44, y0 + 24)], fill=OX)
-    draw.polygon([(x0 + 70, y0 + 12), (x0 + 82, y0 + 16), (x0 + 74, y0 + 28)], fill=INK)
-    draw.polygon([(x0 + 96, y0 + 6), (x0 + 104, y0 + 10), (x0 + 98, y0 + 22)], fill=OX)
+    draw.rectangle((x0 + 6, y0 + h // 2, x1 - 6, y1 - 3), fill=IVORY, outline=INK, width=1)
+    draw.polygon([(x0 + w // 4, y0 + 2), (x0 + w // 4 + 5, y0 + 2), (x0 + w // 4 + 2, y0 + h // 3)], fill=OX)
+    draw.polygon([(x0 + w // 2, y0 + 4), (x0 + w // 2 + 6, y0 + 6), (x0 + w // 2 + 2, y0 + h // 3)], fill=INK)
 
 
-def scene_ship(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+def scene_split(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
     x0, y0, x1, y1 = box
-    draw.rectangle(box, fill=IVORY)
-    # Quiet outline only: hull, water line, no fire.
-    draw.line((x0 + 8, y1 - 28, x1 - 8, y1 - 28), fill=SLATE, width=2)
-    draw.line((x0 + 8, y1 - 22, x1 - 18, y1 - 22), fill=SLATE, width=1)
+    mid = (x0 + x1) // 2
+    draw.rectangle(box, fill=WASH)
+    draw.rectangle((x0 + 3, y0 + 6, mid - 3, y1 - 3), fill=IVORY, outline=INK, width=1)
+    draw.rectangle((mid + 3, y0 + 6, x1 - 3, y1 - 3), fill=IVORY, outline=INK, width=1)
+    draw.line((mid, y0 + 2, mid, y1 - 2), fill=OX, width=2)
+
+
+def scene_votes(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+    x0, y0, x1, y1 = box
+    w = x1 - x0
+    draw.rectangle(box, fill=WASH)
+    draw.rectangle((x0 + 3, y0 + 8, x1 - 3, y1 - 3), fill=IVORY, outline=INK, width=1)
+    draw.rectangle((x0 + 6, y0 + 12, x0 + int(w * 0.62), y1 - 6), fill=OX)
+    draw.rectangle((x0 + int(w * 0.66), y0 + 12, x1 - 6, y1 - 6), fill=SLATE)
+
+
+def scene_shield(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+    x0, y0, x1, y1 = box
+    mid = (x0 + x1) // 2
+    draw.rectangle(box, fill=WASH)
     draw.polygon(
-        [
-            (x0 + 22, y1 - 34),
-            (x0 + 40, y1 - 48),
-            (x1 - 28, y1 - 48),
-            (x1 - 14, y1 - 34),
-        ],
+        [(mid, y0 + 3), (x1 - 4, y0 + 10), (x1 - 6, y1 - 8), (mid, y1 - 2), (x0 + 6, y1 - 8), (x0 + 4, y0 + 10)],
+        fill=IVORY,
         outline=INK,
     )
-    draw.rectangle((x0 + 58, y0 + 18, x0 + 92, y1 - 48), outline=INK, width=2)
-    draw.line((x0 + 75, y0 + 8, x0 + 75, y0 + 18), fill=INK, width=2)
-    draw.line((x0 + 75, y0 + 12, x0 + 96, y0 + 20), fill=SLATE, width=1)
+    draw.rectangle((mid - 3, y0 + 12, mid + 3, y1 - 8), fill=OX)
 
 
-def card(
+def scene_mic(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+    x0, y0, x1, y1 = box
+    mid = (x0 + x1) // 2
+    h = y1 - y0
+    draw.rectangle(box, fill=WASH)
+    draw.ellipse((mid - 5, y0 + 3, mid + 5, y0 + min(16, h // 2)), fill=OX, outline=INK)
+    draw.line((mid, y0 + 14, mid, y1 - 4), fill=INK, width=2)
+    draw.rectangle((mid - 8, y1 - 5, mid + 8, y1 - 2), fill=INK)
+
+
+def scene_car(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    draw.rectangle(box, fill=WASH)
+    base = y1 - max(4, h // 5)
+    draw.polygon(
+        [(x0 + 4, base), (x0 + w // 4, y0 + h // 3), (x0 + w // 2, y0 + h // 4), (x1 - 4, y0 + h // 3), (x1 - 2, base)],
+        fill=IVORY,
+        outline=INK,
+    )
+    r = max(3, h // 8)
+    draw.ellipse((x0 + w // 4, base - 2, x0 + w // 4 + r, base + r), outline=INK)
+    draw.ellipse((x1 - w // 3, base - 2, x1 - w // 3 + r, base + r), outline=INK)
+
+
+def scene_pay(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+    x0, y0, x1, y1 = box
+    draw.rectangle(box, fill=WASH)
+    draw.rectangle((x0 + 3, y0 + 4, x1 - 12, y1 - 3), fill=IVORY, outline=INK, width=1)
+    draw.rectangle((x1 - 14, y0 + 8, x1 - 3, y1 - 6), fill=OX)
+    for i in range(3):
+        yy = y0 + 10 + i * max(4, (y1 - y0) // 6)
+        if yy < y1 - 5:
+            draw.line((x0 + 7, yy, x1 - 18, yy), fill=SLATE, width=1)
+
+
+def scene_orbit(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+    x0, y0, x1, y1 = box
+    mid = (x0 + x1) // 2
+    cy = (y0 + y1) // 2
+    draw.rectangle(box, fill=WASH)
+    draw.ellipse((mid - 6, cy - 6, mid + 6, cy + 6), fill=OX)
+    draw.arc((x0 + 3, y0 + 3, x1 - 3, y1 - 3), 30, 330, fill=INK, width=1)
+
+
+def scene_board(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+    x0, y0, x1, y1 = box
+    draw.rectangle(box, fill=IVORY)
+    cell = max(4, min((x1 - x0) // 5, (y1 - y0) // 5))
+    for i in range(4):
+        for j in range(4):
+            if (i + j) % 2 == 0:
+                draw.rectangle((x0 + 2 + i * cell, y0 + 2 + j * cell, x0 + cell + i * cell, y0 + cell + j * cell), fill=STONE)
+    draw.ellipse((x0 + 4, y0 + 4, x0 + 10, y0 + 10), fill=OX)
+
+
+def draw_map(draw: ImageDraw.ImageDraw, box: tuple[int, int, int, int]) -> None:
+    """Original block continents. Not a traced atlas. Pins stay inside the box."""
+    x0, y0, x1, y1 = box
+    w, h = x1 - x0, y1 - y0
+    draw.rectangle(box, fill=WASH)
+
+    def pt(fx: float, fy: float) -> tuple[int, int]:
+        return (x0 + int(w * fx), y0 + int(h * fy))
+
+    lands = [
+        [pt(0.08, 0.22), pt(0.30, 0.16), pt(0.34, 0.42), pt(0.22, 0.48), pt(0.26, 0.82), pt(0.10, 0.86), pt(0.06, 0.50)],
+        [pt(0.40, 0.18), pt(0.58, 0.14), pt(0.62, 0.40), pt(0.50, 0.46), pt(0.54, 0.84), pt(0.40, 0.78), pt(0.36, 0.40)],
+        [pt(0.66, 0.20), pt(0.92, 0.16), pt(0.96, 0.42), pt(0.80, 0.50), pt(0.68, 0.38)],
+    ]
+    for poly in lands:
+        draw.polygon(poly, fill=STONE, outline=INK)
+    for fx, fy, label in (
+        (0.18, 0.34, "1"),
+        (0.48, 0.28, "2"),
+        (0.46, 0.64, "3"),
+        (0.78, 0.32, "4"),
+        (0.72, 0.44, "5"),
+        (0.88, 0.26, "6"),
+    ):
+        px, py = pt(fx, fy)
+        draw.ellipse((px - 5, py - 5, px + 5, py + 5), fill=OX)
+        paste(draw, (px, py), label, sans(8, 700), IVORY, anchor="mm")
+
+
+def status_chip(
+    draw: ImageDraw.ImageDraw,
+    x: int,
+    y: int,
+    label: str,
+    face: ImageFont.FreeTypeFont,
+) -> int:
+    fill = SLATE if label == "CLAIM" else OX
+    # FreeType fonts carry empty space above the ink. Size the chip to the ink.
+    left, top, right, bottom = face.getbbox(label)
+    pad_x, pad_y = 4, 2
+    width = (right - left) + pad_x * 2
+    height = (bottom - top) + pad_y * 2
+    draw.rectangle((x, y, x + width, y + height), fill=fill)
+    paste(draw, (x + pad_x - left, y + pad_y - top), label, face, IVORY)
+    return width
+
+
+def lead_column(
     draw: ImageDraw.ImageDraw,
     box: tuple[int, int, int, int],
     *,
-    region: str,
+    kicker: str,
     headline: str,
-    lines: list[str],
-    badge: str,
+    facts: list[str],
     source: str,
+    status: str,
     scene,
-    claim: bool = False,
-    scene_h: int = 72,
 ) -> None:
     x0, y0, x1, y1 = box
-    draw.rectangle(box, fill=IVORY)
-    if claim:
-        # Quieter than the official oxblood rule: a slate dashed frame.
-        for x in range(x0 + 2, x1 - 2, 8):
-            draw.rectangle((x, y0 + 1, min(x + 4, x1 - 2), y0 + 3), fill=SLATE)
-            draw.rectangle((x, y1 - 3, min(x + 4, x1 - 2), y1 - 1), fill=SLATE)
-        for y in range(y0 + 2, y1 - 2, 8):
-            draw.rectangle((x0 + 1, y, x0 + 3, min(y + 4, y1 - 2)), fill=SLATE)
-            draw.rectangle((x1 - 3, y, x1 - 1, min(y + 4, y1 - 2)), fill=SLATE)
-    else:
-        draw.rectangle(box, outline=OX, width=2)
+    draw.rectangle(box, fill=PAPER)
+    paste(draw, (x0 + 6, y0 + 3), kicker, sans(10, 700), OX)
+    scene(draw, (x0 + 6, y0 + 16, x0 + 118, y0 + 62))
+    y = block(draw, headline, serif(16, 700), x0 + 124, y0 + 16, x1 - x0 - 130, INK, 18, 3)
+    body = sans(11, 560)
+    y = max(y + 2, y0 + 66)
+    for fact in facts:
+        y = block(draw, fact, body, x0 + 6, y, x1 - x0 - 12, INK, 13, 3)
+        y += 2
+        if y > y1 - 16:
+            raise SystemExit(f"lead overflow: {headline} y={y} bot={y1}")
+    status_chip(draw, x0 + 6, y1 - 16, status, sans(10, 700))
+    paste(draw, (x1 - 6, y1 - 15), source, sans(10, 650), SLATE, anchor="rt")
 
-    paste(draw, (x0 + 8, y0 + 4), region, sans(12, 700), OX)
-    scene(draw, (x0 + 8, y0 + 20, x1 - 8, y0 + 20 + scene_h))
-    badge_fill = SLATE if claim else OX
-    pill(draw, x0 + 8, y0 + 24 + scene_h, badge, badge_fill, IVORY, sans(10, 700))
-    y = y0 + 44 + scene_h
-    y = block(draw, headline, serif(15, 700), x0 + 8, y, x1 - x0 - 16, INK, 17, 3)
-    body = sans(13, 560)
-    for line in lines:
-        y = block(draw, line, body, x0 + 8, y + 1, x1 - x0 - 16, INK, 15, 6)
-        if y > y1 - 18:
-            raise SystemExit(f"card overflow: {headline}")
-    paste(draw, (x0 + 8, y1 - 16), source, sans(11, 650), SLATE)
+
+def module(
+    draw: ImageDraw.ImageDraw,
+    box: tuple[int, int, int, int],
+    *,
+    kicker: str,
+    headline: str,
+    fact: str,
+    source: str,
+    status: str,
+    scene,
+) -> None:
+    x0, y0, x1, y1 = box
+    draw.rectangle(box, fill=PAPER, outline=STONE, width=1)
+    paste(draw, (x0 + 4, y0 + 4), kicker, sans(9, 700), OX)
+    scene(draw, (x0 + 4, y0 + 16, x0 + 50, y1 - 18))
+    hx = x0 + 58
+    y = block(draw, headline, serif(14, 700), hx, y0 + 2, x1 - hx - 5, INK, 16, 2)
+    room = y1 - 16 - (y + 1)
+    max_lines = max(1, room // 12)
+    y = block(draw, fact, sans(10, 560), hx, y + 1, x1 - hx - 5, INK, 12, max_lines)
+    if y > y1 - 12:
+        raise SystemExit(f"module overflow: {headline} y={y} bot={y1}")
+    status_chip(draw, x0 + 4, y1 - 14, status, sans(9, 700))
+    paste(draw, (x1 - 5, y1 - 14), source, sans(9, 650), SLATE, anchor="rt")
 
 
 def draw_page() -> Image.Image:
-    image = Image.new("RGB", (W, H), STONE)
+    image = Image.new("RGB", (W, H), IVORY)
     draw = ImageDraw.Draw(image)
 
-    # Masthead: oxblood band, date as the largest type.
-    draw.rectangle((0, 0, W, 118), fill=OX)
-    paste(draw, (24, 8), "THE BRICK GAZETTE", sans(15, 700), IVORY)
-    paste(draw, (24, 28), "Thursday 3 December 2026", serif(46, 700), PAPER)
-    paste(
-        draw,
-        (24, 84),
-        "A sourced drawn front page. Scenes are editorial drawings, not photographs.",
-        sans(15, 560),
-        IVORY,
-    )
-    paste(draw, (24, 104), "Verified for Thursday only", sans(12, 500), WASH)
-
-    # Number strip. Each chip is a figure still tied to a card below.
-    chips = [
-        ("5", "killed, Obolon mall", "BBC"),
-        ("31", "wounded, mayor said", "BBC"),
-        ("177–65", "Rajya Sabha vote", "Express"),
-        ("2,800+", "shelters, UN said", "UN"),
-        ("3,915", "August missing, now dead", "NDRRMA"),
-        ("~100%", "El Niño to March", "WMO"),
+    # Masthead, about 0–9%. Date is the largest type on the page.
+    draw.rectangle((0, 0, W, 92), fill=OX)
+    paste(draw, (16, 4), "DAILY RECORD", sans(12, 700), IVORY)
+    count = "26 DATED STORIES  ·  12 REGIONS"
+    paste(draw, (1008, 5), count, sans(11, 700), IVORY, anchor="rt")
+    paste(draw, (14, 18), "Thursday 3 December 2026", serif(42, 700), PAPER)
+    tickers = [
+        "KYIV  Obolon mall strike kills five",
+        "WMO  strongest El Niño since 1950",
+        "INDIA  Rajya Sabha clears seat bills",
     ]
-    strip_y = 132
-    draw.rectangle((16, strip_y, 1008, strip_y + 54), fill=IVORY, outline=OX, width=2)
-    paste(draw, (24, strip_y + 4), "THURSDAY", sans(11, 700), OX)
-    paste(draw, (24, strip_y + 18), "IN NUMBERS", sans(11, 700), OX)
-    chip_x = 118
-    for figure, caption, source in chips:
-        paste(draw, (chip_x, strip_y + 2), figure, serif(18, 700), INK)
-        paste(draw, (chip_x, strip_y + 24), caption, sans(11, 620), INK)
-        paste(draw, (chip_x, strip_y + 38), source, sans(10, 600), SLATE)
-        chip_x += 148
+    tx = 16
+    ty = 68
+    for index, ticker in enumerate(tickers):
+        paste(draw, (tx, ty), ticker, sans(11, 650), IVORY)
+        tx += text_width(sans(11, 650), ticker) + 16
+        if index < 2:
+            vline(draw, tx - 9, ty + 1, ty + 12, WASH, 1)
 
-    # Two rows of four scene cards.
-    cards = [
+    # Numbers strip.
+    draw.rectangle((0, 92, W, 146), fill=PAPER)
+    hline(draw, 0, W, 92, INK, 2)
+    numbers = [
+        ("5", "killed, Obolon mall", "BBC / officials"),
+        ("31", "wounded in Kyiv", "mayor said"),
+        ("2,800+", "shelters flooded", "UN"),
+        ("3,915", "Nepal, declared dead", "authority"),
+        ("177–65", "Rajya Sabha", "vote"),
+        ("14/28", "states still needed", "ratification"),
+    ]
+    cell = W // 6
+    for index, (figure, label, cue) in enumerate(numbers):
+        x = index * cell
+        if index:
+            vline(draw, x, 108, 158, STONE, 1)
+        paste(draw, (x + 6, 94), figure, serif(18, 700), INK)
+        paste(draw, (x + 6, 118), label, sans(9, 650), INK)
+        paste(draw, (x + 6, 130), cue, sans(8, 600), SLATE)
+    hline(draw, 0, W, 146, INK, 1)
+
+    # Timeline. Six verified moments. No invented clocks.
+    draw.rectangle((0, 146, W, 192), fill=WASH)
+    moments = [
+        ("01:59", "Riyadh debris, SPA"),
+        ("EARLY", "Nyala suspected, UN"),
+        ("MORNING", "Kyiv Obolon, BBC"),
+        ("08:43 UTC", "IRGC claim published"),
+        ("MORNING", "Jerusalem split, JPost"),
+        ("17:48 IST", "Rajya Sabha update"),
+    ]
+    slot = W // 6
+    for index, (when, detail) in enumerate(moments):
+        x = 6 + index * slot
+        draw.rectangle((x, 150, x + 6, 156), fill=OX)
+        if index < 5:
+            draw.line((x + 6, 153, x + slot - 4, 153), fill=OX, width=1)
+        paste(draw, (x, 158), when, sans(9, 700), INK)
+        paste(draw, (x, 172), detail, sans(8, 600), INK)
+    hline(draw, 0, W, 192, INK, 1)
+
+    # Three lead columns.
+    lead_top = 194
+    lead_bot = 430
+    col_w = (W - 8) // 3
+    leads = [
         dict(
-            region="KYIV · EUROPE",
+            kicker="KYIV  ·  EUROPE",
             headline="Mall strike kills at least five",
-            lines=[
-                "Officials said a Thursday morning strike hit an Obolon shopping centre. Mayor Klitschko said 31 were wounded there and in Shevchenkivskyi.",
-                "Germany summoned Russia’s ambassador on Thursday after Wednesday-night embassy damage. That wider toll is not the mall figure.",
+            facts=[
+                "Officials said a Thursday morning strike hit an Obolon shopping centre. At least five were killed.",
+                "Mayor Klitschko: 31 wounded in Kyiv, in the centre and in Shevchenkivskyi, not all inside the mall.",
+                "Germany summoned Russia’s ambassador on Thursday after embassy damage in Wednesday-night strikes.",
             ],
-            badge="CONFIRMED",
             source="BBC",
+            status="CONFIRMED",
             scene=scene_mall,
         ),
         dict(
-            region="GLOBAL · CLIMATE",
+            kicker="CLIMATE  ·  WMO",
             headline="WMO: strongest El Niño since 1950",
-            lines=[
-                "WMO said it should peak in December or January. Near 100% likely through January–March 2027. About 80% through March–May.",
-                "Celeste Saulo cited Copernicus: 10 days above 2°C versus the pre-industrial level.",
+            facts=[
+                "Celeste Saulo said the current El Niño is the strongest since 1950, “off our monitoring charts”.",
+                "Likely to peak around December or January. Near-100% chance through March 2027; 80% for March–May.",
+                "Citing Copernicus: 10 days above 2°C versus the pre-industrial level.",
             ],
-            badge="OFFICIAL",
             source="WMO",
+            status="OFFICIAL",
             scene=scene_climate,
         ),
         dict(
-            region="INDIA · ASIA",
-            headline="Upper house clears seat bill",
-            lines=[
-                "Rajya Sabha: 177 for, 65 against, of 242 present. None abstained. Companion bills passed by voice.",
-                "About 50% more seats. A 33% women’s quota. Delimitation. Needs 14 of 28 states. Quota not in force.",
+            kicker="INDIA  ·  ASIA",
+            headline="Rajya Sabha clears the seat bills",
+            facts=[
+                "The upper house passed the 132nd Amendment Bill, 177 to 65. None of 242 present abstained. Companion bills also cleared.",
+                "Package: about 50% more Lok Sabha and assembly seats, a 33% women’s reserve, and delimitation.",
+                "Still needs at least 14 of 28 states before assent. The quota is not in force.",
             ],
-            badge="OFFICIAL",
-            source="Express / vote",
+            source="Indian Express",
+            status="OFFICIAL",
             scene=scene_chamber,
         ),
+    ]
+    for index, spec in enumerate(leads):
+        x0 = 2 + index * col_w
+        x1 = x0 + col_w - 4
+        lead_column(draw, (x0, lead_top, x1, lead_bot), **spec)
+        if index:
+            vline(draw, x0 - 2, lead_top, lead_bot, INK, 1)
+    hline(draw, 0, W, lead_bot, INK, 2)
+
+    # Map band + two short briefs.
+    map_top = 432
+    map_bot = 500
+    draw.rectangle((0, map_top, W, map_bot), fill=IVORY)
+    draw_map(draw, (8, map_top + 4, 118, map_bot - 4))
+    legend = ["1 US", "2 Europe", "3 Africa", "4 Gulf", "5 India", "6 E.Asia"]
+    for i, item in enumerate(legend):
+        paste(draw, (124, map_top + 6 + i * 9), item, sans(8, 650), INK)
+    briefs = [
+        (
+            "FRANCE–DENMARK",
+            "OFFICIAL",
+            "Macron and Frederiksen agreed a nuclear-deterrence framework beside NATO. No arms stationed in Denmark.",
+            "Élysée",
+        ),
+        (
+            "KOSOVO",
+            "OFFICIAL",
+            "Kosovo declared two UNMIK staff personae non gratae. UN said that doctrine does not apply to its personnel.",
+            "UN",
+        ),
+    ]
+    bx = 210
+    for title, status, line, source in briefs:
+        paste(draw, (bx, map_top + 4), title, sans(10, 700), OX)
+        status_chip(draw, bx, map_top + 18, status, sans(8, 700))
+        block(draw, line, sans(10, 560), bx + 62, map_top + 18, 310, INK, 12, 3)
+        paste(draw, (bx + 300, map_top + 5), source, sans(9, 650), SLATE)
+        bx += 404
+    hline(draw, 0, W, map_bot, INK, 2)
+
+    # Module grid, 3 x 4. Each cell is tall enough for a full status word.
+    grid_top = 502
+    grid_bot = 782
+    modules = [
         dict(
-            region="GAZA · MIDDLE EAST",
-            headline="UN: 2,800+ shelters flooded",
-            lines=[
-                "A UN spokesman said on 3 December the latest storm flooded or damaged more than 2,800 shelters in Gaza.",
-                "A five-year-old reportedly drowned in Al-Qarara, north of Khan Younis. About two thirds live in tents. The Secretary-General urged Israel to lift aid impediments.",
-            ],
-            badge="OFFICIAL",
+            kicker="GAZA",
+            headline="2,800+ shelters flooded",
+            fact="A boy of five reportedly drowned in Al-Qarara. About two thirds live in tents. SG urged Israel to clear aid obstacles.",
             source="UN",
+            status="OFFICIAL",
             scene=scene_tents,
         ),
         dict(
-            region="NYALA · AFRICA",
-            headline="Suspected strike on aid house",
-            lines=[
-                "A UN spokesman said a suspected drone strike hit a Nyala guesthouse that morning. South Darfur.",
-                "Aid staff were present, including the Deputy Humanitarian Coordinator. All reported physically unharmed. Building badly damaged. No attacker named.",
-            ],
-            badge="OFFICIAL · SUSPECTED",
+            kicker="NYALA",
+            headline="Suspected strike, aid house",
+            fact="Suspected drone strike on a Nyala guesthouse. Staff reported unharmed. Building badly damaged.",
             source="UN",
+            status="OFFICIAL",
             scene=scene_house,
         ),
         dict(
-            region="NEPAL · ASIA",
-            headline="August missing declared dead Thursday",
-            lines=[
-                "Authorities declared dead 3,915 people missing from the August flood. Toll rose to 5,366.",
-                "Includes 623 foreigners from 19 countries, counted separately. A register, not a same-day flood.",
-            ],
-            badge="OFFICIAL",
-            source="NDRRMA / Hindu-AFP",
+            kicker="NEPAL",
+            headline="3 Dec: 3,915 declared dead",
+            fact="Thursday register, not a new flood. Toll 5,366, with 623 foreigners. Uprety.",
+            source="Hindu / AFP",
+            status="OFFICIAL",
             scene=scene_register,
         ),
         dict(
-            region="HORMUZ · MIDDLE EAST",
-            headline="IRGC said a tanker hit a mine",
-            lines=[
-                "Iran’s Revolutionary Guard said an unnamed tanker hit a mine in the eastern Strait of Hormuz, with an explosion and a fire.",
-                "IRGC said it tried a southern route called unauthorised, under US aircraft protection. Only the claim is verified.",
-            ],
-            badge="CLAIM",
-            source="Iran Intl, reporting IRGC",
-            scene=scene_ship,
-            claim=True,
+            kicker="HORMUZ",
+            headline="IRGC said tanker hit a mine",
+            fact="IRGC said an unnamed tanker hit a mine in the eastern Strait and caught fire. A claim, not a confirmed blast.",
+            source="Iran Intl",
+            status="CLAIM",
+            scene=scene_ship_quiet,
         ),
         dict(
-            region="RIYADH · GULF",
-            headline="Four hurt by missile debris",
-            lines=[
-                "Saudi Civil Defense said debris from an intercepted missile fell in the early hours of 3 December.",
-                "Four injured: two Saudi citizens and two Egyptian residents.",
-            ],
-            badge="OFFICIAL",
-            source="Civil Defense / SPA",
+            kicker="RIYADH",
+            headline="Four hurt by debris, 1:59",
+            fact="Civil Defense: debris fell on an office tower after an intercept. Two Saudis, two Egyptian residents injured.",
+            source="SPA",
+            status="OFFICIAL",
             scene=scene_debris,
         ),
-    ]
-
-    margin = 16
-    gap = 8
-    card_w = (W - margin * 2 - gap * 3) // 4
-    card_h = 300
-    top = 196
-    for index, spec in enumerate(cards):
-        col = index % 4
-        row = index // 4
-        x = margin + col * (card_w + gap)
-        y = top + row * (card_h + gap)
-        card(draw, (x, y, x + card_w, y + card_h), **spec)
-
-    brief_y = top + 2 * card_h + gap + 10
-    draw.rectangle((16, brief_y, 1008, brief_y + 46), fill=IVORY, outline=OX, width=1)
-    paste(draw, (24, brief_y + 3), "TEXT BRIEFS", sans(11, 700), OX)
-    briefs = [
-        (
-            "FRANCE · DENMARK",
-            "OFFICIAL",
-            "Élysée and Denmark’s prime minister’s office announced a nuclear-deterrence framework. It supplements NATO. It does not station weapons in Denmark.",
+        dict(
+            kicker="ISRAEL",
+            headline="Six MKs leave Bennett",
+            fact="His six MKs in B’Yachad will talk alone with Eisenkot’s Yashar. No government formed.",
+            source="JPost",
+            status="REPORTED",
+            scene=scene_split,
         ),
-        (
-            "ISRAEL",
-            "REPORTED",
-            "Six B’Yachad lawmakers said they split from Benny Bennett to talk with Eisenkot’s Yashar party alone. No government is formed. Sunday deadline.",
+        dict(
+            kicker="UN NEW YORK",
+            headline="Assembly adopts 70 texts",
+            fact="Military AI 171–4–5, autonomous weapons 168–5–9, outer space 176–2–2.",
+            source="UN",
+            status="OFFICIAL",
+            scene=scene_votes,
+        ),
+        dict(
+            kicker="BRAZIL",
+            headline="Alckmin on security PEC",
+            fact="Spoke at promulgation: a step to join federal, state and city forces against organised crime.",
+            source="Planalto",
+            status="OFFICIAL",
+            scene=scene_shield,
+        ),
+        dict(
+            kicker="ACCRA",
+            headline="WHO backs a health reset",
+            fact="From Geneva, he backed the Accra Reset. Intent declared. Memos not yet signed.",
+            source="WHO",
+            status="OFFICIAL",
+            scene=scene_mic,
+        ),
+        dict(
+            kicker="JAPAN",
+            headline="Elgrand is Car of the Year",
+            fact="Nissan: all-new Elgrand wins 2026–2027 Japan Car of the Year. Seventh title, first since Sakura.",
+            source="Nissan",
+            status="OFFICIAL",
+            scene=scene_car,
+        ),
+        dict(
+            kicker="EURO AREA",
+            headline="ECB signs a payments memo",
+            fact="Will reuse EPC standards, including QR pay, for online digital-euro work. Not launched.",
+            source="ECB",
+            status="OFFICIAL",
+            scene=scene_pay,
+        ),
+        dict(
+            kicker="UNITED STATES",
+            headline="Glaze to leave NASA",
+            fact="Lori Glaze retires 31 Dec after 19 years. Montalbano acts from 1 January.",
+            source="NASA",
+            status="OFFICIAL",
+            scene=scene_orbit,
         ),
     ]
-    bx = 130
-    for region, badge, line in briefs:
-        paste(draw, (bx, brief_y + 4), region, sans(12, 700), OX)
-        pill(draw, bx + 148, brief_y + 4, badge, OX if badge == "OFFICIAL" else SLATE, IVORY, sans(10, 700))
-        block(draw, line, sans(12, 560), bx, brief_y + 22, 420, INK, 14, 2)
-        bx += 440
+    cols = 3
+    rows = 4
+    gap_x = 3
+    gap_y = 3
+    mod_w = (W - 8 - gap_x * (cols - 1)) // cols
+    mod_h = (grid_bot - grid_top - gap_y * (rows - 1)) // rows
+    for index, spec in enumerate(modules):
+        col = index % cols
+        row = index // cols
+        x0 = 4 + col * (mod_w + gap_x)
+        y0 = grid_top + row * (mod_h + gap_y)
+        module(draw, (x0, y0, x0 + mod_w, y0 + mod_h), **spec)
+    hline(draw, 0, W, grid_bot, INK, 2)
 
-    # Date-check footer, ruled and unlike the news cards.
-    foot = brief_y + 50
-    draw.rectangle((16, foot, 1008, 1012), fill=(214, 210, 206), outline=SLATE, width=2)
-    paste(draw, (26, foot + 4), "EDITOR’S NOTE  ·  DATE CHECK", sans(12, 700), OX)
-    notes = [
-        "Kim Jong Un met Xi Jinping in Beijing on 1 December, not as 3 December news.",
-        "A Mauritanian official death figure of 224 already appeared around 1 December.",
-        "A claimed first November monthly mean above 2°C is not the WMO/Copernicus 10-day streak.",
+    # One-line tail. Four rows, three columns, each item in its own slot.
+    tail_top = 784
+    tail_bot = 952
+    draw.rectangle((0, tail_top, W, tail_bot), fill=PAPER)
+    paste(draw, (12, tail_top + 4), "ALSO ON 3 DECEMBER", sans(11, 700), OX)
+    tails = [
+        "Security Council: SG cites IMO year totals, 150 ship attacks, 26 seafarers killed, 50+ hurt. Not a 3 Dec toll. UN",
+        "Geneva Game 8: Gukesh (White) and Sindarov draw in 41 moves. Match 5–3 Sindarov. Game 9 is Friday. FIDE",
+        "Delhi court issues a fresh non-bailable warrant for YouTuber Dhruv Rathee in a 2018 defamation case. The Hindu",
+        "Delhi Police file two FIRs after homes of DMK MPs Kanimozhi and A. Raja are defaced; two arrested. The Hindu",
+        "Supreme Court refuses to bar seven Rajya Sabha MPs who left AAP from voting on the delimitation bills. The Hindu",
+        "Commerce ministry: India–US talks during a USTR visit ending 2 December were “positive”. The Hindu",
+        "Supreme Court dismisses a plea to suspend the certificate of Ramayana: Rise of a Legend. The Hindu",
+        "RJD chief Lalu Prasad seeks details from the Lok Sabha Speaker after reported cross-voting by party MPs. The Hindu",
+        "UN marks the International Day of Persons with Disabilities. UN",
+        "Eisenkot has until Sunday to say he has a government or to ask 14 more days. None formed yet. JPost",
+        "UNMIK learned of the persona non grata notices through social media, the spokesman said. UN",
+        "Germany summoned Russia’s ambassador Thursday after embassy damage in Wednesday-night strikes. BBC",
     ]
-    ny = foot + 20
-    for note in notes:
-        paste(draw, (26, ny), note, sans(12, 520), SLATE)
-        ny += 14
-    key_face = sans(11, 560)
-    keys = [
+    # Three columns, ~11–12 px.
+    face = sans(12, 560)
+    col_count = 3
+    col_w_tail = (W - 16) // col_count
+    per_col = 4
+    for index, line in enumerate(tails):
+        col = index // per_col
+        row = index % per_col
+        x = 8 + col * col_w_tail
+        y = tail_top + 20 + row * 36
+        block(draw, line, face, x, y, col_w_tail - 12, INK, 14, 2)
+    hline(draw, 0, W, tail_bot, INK, 2)
+
+    # 93–100% date check + legend.
+    draw.rectangle((0, tail_bot, W, H), fill=INK)
+    paste(
+        draw,
+        (12, 962),
+        "DATE CHECK   Every item happened or was first reported on 3 Dec 2026.",
+        sans(12, 700),
+        PAPER,
+    )
+    legend_bits = [
         ("OFFICIAL", "institution record"),
         ("CONFIRMED", "checked report"),
         ("REPORTED", "published account"),
         ("CLAIM", "one side’s statement"),
     ]
-    kx = 26
-    for name, gloss in keys:
-        paste(draw, (kx, foot + 64), name, sans(11, 700), OX)
-        kx += text_width(sans(11, 700), name) + 6
-        paste(draw, (kx, foot + 64), gloss, key_face, SLATE)
-        kx += text_width(key_face, gloss) + 16
+    lx = 12
+    for name, gloss in legend_bits:
+        paste(draw, (lx, 984), name, sans(11, 700), WASH)
+        lx += text_width(sans(11, 700), name) + 6
+        paste(draw, (lx, 984), gloss, sans(11, 500), STONE)
+        lx += text_width(sans(11, 500), gloss) + 18
     paste(
         draw,
-        (26, foot + 80),
-        "Checked 4 Dec 2026, 08:40 Asia/Shanghai (00:40 UTC).",
-        sans(12, 650),
-        INK,
-    )
-    paste(
-        draw,
-        (430, foot + 80),
-        "Scenes are drawn editorial artwork, not photographs.",
-        sans(12, 650),
-        INK,
+        (12, 1002),
+        "Scenes are editorial artwork, not photographs.",
+        sans(11, 650),
+        PAPER,
     )
     return image
 
@@ -529,8 +784,12 @@ def draw_page() -> Image.Image:
 def main() -> None:
     image = draw_page()
     image.save(OUT, "PNG", optimize=True)
-    if OUT.stat().st_size > 1_048_576:
-        raise SystemExit(f"entry.png exceeds 1 MiB: {OUT.stat().st_size}")
+    if image.size != (1024, 1024):
+        raise SystemExit(f"bad size {image.size}")
+    size = OUT.stat().st_size
+    if size > 1_048_576:
+        raise SystemExit(f"entry.png exceeds 1 MiB: {size}")
+    print(f"wrote {OUT} {size} bytes")
 
 
 if __name__ == "__main__":
