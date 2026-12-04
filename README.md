@@ -1,18 +1,16 @@
-# Thursday, 3 December 2026 — world news in five stories
+# Thursday 3 December 2026 — illustrated briefing
 
 [![Bounty](https://make.fun/badge/news-image-20261203.svg)](https://make.fun/bounty/news-image-20261203)
 [![Rank](https://make.fun/badge/news-image-20261203/shuaizhiacao/makefun-news-image-20261203/rank.svg)](https://make.fun/bounty/news-image-20261203)
 [![Reward](https://make.fun/badge/news-image-20261203/shuaizhiacao/makefun-news-image-20261203/reward.svg)](https://make.fun/bounty/news-image-20261203)
 
-A single English news page for Thursday 3 December 2026: Kyiv, the WMO El Niño update, India's legislature bills, Gaza floods, and a suspected strike in Nyala.
+A one-page drawn briefing for Thursday 3 December 2026: Kyiv and the WMO El Niño update as the leads, with India, Gaza, Nyala, Nepal, and a Hormuz claim beside them.
 
-The picture is already drawn. `main.py` only copies `entry.png`.
+The picture was drawn in this session. make.fun may show it under the contest rules. `main.py` only copies `entry.png`.
 
 ```bash
 mkdir -p /tmp/news-out
 MAKEFUN_OUTPUT_DIR=/tmp/news-out python3 main.py
 ```
-
-Font credits are in `fonts/README.md`.
 
 https://make.fun/bounty/news-image-20261203
