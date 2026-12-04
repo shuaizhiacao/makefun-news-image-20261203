@@ -1,12 +1,12 @@
-# Thursday 3 December 2026 — illustrated briefing
+# Thursday 3 December 2026 — drawn front page
 
 [![Bounty](https://make.fun/badge/news-image-20261203.svg)](https://make.fun/bounty/news-image-20261203)
 [![Rank](https://make.fun/badge/news-image-20261203/shuaizhiacao/makefun-news-image-20261203/rank.svg)](https://make.fun/bounty/news-image-20261203)
 [![Reward](https://make.fun/badge/news-image-20261203/shuaizhiacao/makefun-news-image-20261203/reward.svg)](https://make.fun/bounty/news-image-20261203)
 
-A one-page drawn briefing for Thursday 3 December 2026: Kyiv and the WMO El Niño update as the leads, with India, Gaza, Nyala, Nepal, and a Hormuz claim beside them.
+A sourced, drawn newspaper front page for Thursday 3 December 2026. The picture is geometric editorial artwork, not a photograph. `entry.png` is already in this folder.
 
-The picture was drawn in this session. make.fun may show it under the contest rules. `main.py` only copies `entry.png`.
+`main.py` only copies that file. It does not draw, fetch, or re-encode.
 
 ```bash
 mkdir -p /tmp/news-out
